@@ -20,6 +20,10 @@
       "resourceTypes": ["main_frame", "sub_frame", "object"],
       "excludedResponseHeaders": [
         { "header": "content-security-policy", "values": ["*trusted-types*"] },
+        {
+          "header": "content-security-policy-report-only",
+          "values": ["trusted-types*", "* trusted-types*", "*;trusted-types*", "*,trusted-types*"]
+        },
         { "header": "content-type", "values": ["application/pdf*"] }
       ]
     }

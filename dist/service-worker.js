@@ -61,14 +61,54 @@ function isScannerFailure(value) {
   );
 }
 
-// src/scanner.js
+// src/scanner-transport.js
 var SCANNER_HOST_PATH = "scanner-host.html";
+var hostNeedsReset = false;
+var hostClient;
+async function openScannerHost() {
+  const hostURL = chrome.runtime.getURL(SCANNER_HOST_PATH);
+  const contexts = await chrome.runtime.getContexts({
+    contextTypes: ["OFFSCREEN_DOCUMENT"],
+    documentUrls: [hostURL]
+  });
+  if (contexts.length > 0 && hostNeedsReset) {
+    await chrome.offscreen.closeDocument();
+  } else if (contexts.length > 0) {
+    return;
+  }
+  hostNeedsReset = false;
+  await chrome.offscreen.createDocument({
+    url: SCANNER_HOST_PATH,
+    reasons: ["WORKERS"],
+    justification: "Run the YARA-X WebAssembly scanner in a dedicated worker."
+  });
+}
+function forgetScannerHost({ reset }) {
+  hostClient = void 0;
+  if (reset) hostNeedsReset = true;
+}
+async function deliverScanPayload(requestId, payload) {
+  hostClient ??= await findHostClient();
+  hostClient.postMessage({ requestId, payload }, [payload]);
+}
+async function findHostClient() {
+  const hostURL = chrome.runtime.getURL(SCANNER_HOST_PATH);
+  const windows = await self.clients.matchAll({ includeUncontrolled: true, type: "window" });
+  const host = windows.find((client) => client.url === hostURL);
+  if (!host) {
+    throw new Error("scanner host document is not open");
+  }
+  return host;
+}
+function sendScannerRequest(request) {
+  return chrome.runtime.sendMessage({ target: SCANNER_TARGETS.HOST, ...request });
+}
+
+// src/scanner.js
 var HOST_RESPONSE_GRACE_MS = 5e3;
 var runtime;
 var runtimePromise;
 var runtimeStatus = { state: "initializing" };
-var hostNeedsReset = false;
-var hostClient;
 async function initializeScannerRuntime() {
   if (runtime) {
     return runtime;
@@ -149,27 +189,17 @@ async function scanOnce(buffers, byteLength) {
   return response.result;
 }
 async function deliverPayload(requestId, buffers, byteLength) {
-  hostClient ??= await findHostClient();
   const payload = new Uint8Array(byteLength);
   let offset = 0;
   for (const buffer of buffers) {
     payload.set(buffer, offset);
     offset += buffer.byteLength;
   }
-  hostClient.postMessage({ requestId, payload: payload.buffer }, [payload.buffer]);
-}
-async function findHostClient() {
-  const hostURL = chrome.runtime.getURL(SCANNER_HOST_PATH);
-  const windows = await self.clients.matchAll({ includeUncontrolled: true, type: "window" });
-  const host = windows.find((client) => client.url === hostURL);
-  if (!host) {
-    throw new Error("scanner host document is not open");
-  }
-  return host;
+  await deliverScanPayload(requestId, payload.buffer);
 }
 async function createRuntime() {
   try {
-    await ensureScannerHost();
+    await openScannerHost();
   } catch (error) {
     const failure = hostUnavailable(error);
     forgetRuntime(failure);
@@ -182,24 +212,6 @@ async function createRuntime() {
   runtime = response.runtime;
   runtimeStatus = { state: "ready" };
   return runtime;
-}
-async function ensureScannerHost() {
-  const hostURL = chrome.runtime.getURL(SCANNER_HOST_PATH);
-  const contexts = await chrome.runtime.getContexts({
-    contextTypes: ["OFFSCREEN_DOCUMENT"],
-    documentUrls: [hostURL]
-  });
-  if (contexts.length > 0 && hostNeedsReset) {
-    await chrome.offscreen.closeDocument();
-  } else if (contexts.length > 0) {
-    return;
-  }
-  hostNeedsReset = false;
-  await chrome.offscreen.createDocument({
-    url: SCANNER_HOST_PATH,
-    reasons: ["WORKERS"],
-    justification: "Run the YARA-X WebAssembly scanner in a dedicated worker."
-  });
 }
 async function requestRuntime(request, hostTimeoutMs) {
   try {
@@ -214,11 +226,8 @@ async function requestRuntime(request, hostTimeoutMs) {
 }
 function forgetRuntime(failure) {
   runtime = void 0;
-  hostClient = void 0;
   runtimeStatus = failedStatus(failure);
-  if (failure.code === SCANNER_FAILURE_CODES.HOST_UNAVAILABLE) {
-    hostNeedsReset = true;
-  }
+  forgetScannerHost({ reset: failure.code === SCANNER_FAILURE_CODES.HOST_UNAVAILABLE });
 }
 async function requestScanner(request, hostTimeoutMs = 0) {
   let response;
@@ -231,10 +240,7 @@ async function requestScanner(request, hostTimeoutMs = 0) {
       );
     });
     response = await Promise.race([
-      chrome.runtime.sendMessage({
-        target: SCANNER_TARGETS.HOST,
-        ...request
-      }),
+      sendScannerRequest(request),
       timeout
     ]);
   } catch (error) {
@@ -1502,7 +1508,6 @@ var WARNING_ALLOW_PREFIX = "warning-allow:";
 var WARNING_DOCUMENTS_PREFIX = "warning-documents:";
 var OPENED_TAB_PREFIX = "opened:";
 var PICTURE_IN_PICTURE_PREFIX = "pip:";
-var NOTIFICATION_PREFIX = "clicknix-tab-";
 var WARNING_URL = chrome.runtime.getURL("warning.html");
 var BACK_FORWARD_CACHE_SIZE = 6;
 var MAX_KEPT_URL_CHARS = 2e3;
@@ -1528,6 +1533,7 @@ var tabDocuments = /* @__PURE__ */ new Map();
 var tabPendingRequests = /* @__PURE__ */ new Map();
 var cachedDocuments = /* @__PURE__ */ new Map();
 var tabWarningRequests = /* @__PURE__ */ new Map();
+var completedDocuments = /* @__PURE__ */ new Map();
 var openedTabs = /* @__PURE__ */ new Map();
 var openedTabsRestored = restoreTabEntries(OPENED_TAB_PREFIX, openedTabs);
 var viewpointTabId;
@@ -1580,15 +1586,21 @@ chrome.webNavigation.onErrorOccurred.addListener((details) => {
   abandonTopLevelRequest(details.tabId, (pending) => sameURLWithoutFragment(pending.requestURL, details.url));
 });
 chrome.webNavigation.onCommitted.addListener((details) => {
-  if (details.frameId !== 0 || details.documentLifecycle !== "active") return;
+  if (details.frameId !== 0 || !isActiveDocument(details)) return;
   if (details.url === WARNING_URL) {
     commitWarningPage(details.tabId);
     return;
   }
   const navigation = commitTopLevelDocument(details);
-  navigation.rescanOnComplete = details.transitionQualifiers?.includes("forward_back") === true;
-  void chrome.tabs.sendMessage(details.tabId, { type: "start-document" }).catch(() => {
+  const restored = details.transitionQualifiers?.includes("forward_back") === true;
+  const completed = completedDocuments.get(details.tabId) === details.documentId;
+  navigation.rescanOnComplete = restored && !completed;
+  if (restored && completed) void requestRescan(details.tabId, details.documentId).catch(() => {
   });
+  if (details.documentLifecycle) {
+    void chrome.tabs.sendMessage(details.tabId, { type: "start-document" }).catch(() => {
+    });
+  }
   if (isHTTPURL(details.url) && navigation.scannedURL !== details.url) {
     void scanNavigationURL(details.tabId, navigation, details.url).catch(() => {
     });
@@ -1604,6 +1616,9 @@ chrome.webNavigation.onCreatedNavigationTarget.addListener(({ sourceTabId, tabId
     return storeSession({ [`${OPENED_TAB_PREFIX}${tabId}`]: { sourceTabId, urlKey } });
   });
 });
+function isActiveDocument({ documentLifecycle = "active" }) {
+  return documentLifecycle === "active";
+}
 async function restoreTabEntries(prefix, entries) {
   const items = await chrome.storage.session.get(null).catch(() => ({}));
   for (const [key, value] of Object.entries(items)) {
@@ -1614,6 +1629,7 @@ async function restoreTabEntries(prefix, entries) {
 }
 chrome.webNavigation.onCompleted.addListener((details) => {
   if (details.frameId !== 0) return;
+  completedDocuments.set(details.tabId, details.documentId);
   const navigation = tabDocuments.get(details.tabId);
   if (navigation?.documentId !== details.documentId || !navigation.rescanOnComplete) return;
   navigation.rescanOnComplete = false;
@@ -1630,7 +1646,7 @@ for (const event of [
   });
 }
 async function updateSameDocumentURL(details) {
-  if (details.frameId !== 0 || details.documentLifecycle !== "active" || !isHTTPURL(details.url)) return null;
+  if (details.frameId !== 0 || !isActiveDocument(details) || !isHTTPURL(details.url)) return null;
   const navigation = await navigationForDocument(details.tabId, details.documentId);
   if (!navigation) return null;
   navigation.pageURL = details.url;
@@ -1677,6 +1693,7 @@ chrome.tabs.onRemoved.addListener((tabId) => {
   tabDocuments.delete(tabId);
   tabPendingRequests.delete(tabId);
   tabWarningRequests.delete(tabId);
+  completedDocuments.delete(tabId);
   for (const navigation of cachedDocuments.get(tabId)?.values() ?? []) navigation.controller.abort();
   cachedDocuments.delete(tabId);
   scanScheduler.removeTab(tabId);
@@ -1689,7 +1706,6 @@ chrome.tabs.onRemoved.addListener((tabId) => {
       `${OPENED_TAB_PREFIX}${tabId}`,
       `${PICTURE_IN_PICTURE_PREFIX}${tabId}`
     ]);
-    await chrome.notifications.clear(`${NOTIFICATION_PREFIX}${tabId}`);
   }).catch(() => {
   });
 });
@@ -2005,7 +2021,7 @@ async function handleNetworkRequest(tabDetails) {
   }
   const frameNavigation = details.type === "sub_frame" || details.type === "object" && details.documentId === void 0;
   const documentId = frameNavigation ? details.parentDocumentId : details.documentId;
-  if (details.documentLifecycle !== "active" || !documentId) {
+  if (!isActiveDocument(details) || !documentId) {
     return;
   }
   const issuer = await resolveDocument(
@@ -2182,6 +2198,7 @@ function beginTopLevelRequest({ tabId, requestId, url, timeStamp }) {
   if (pending?.requestId !== requestId) {
     pending = createNavigation({ requestId, pageURL: url });
     tabPendingRequests.set(tabId, pending);
+    tabWarningRequests.delete(tabId);
     scanScheduler.discardStale(tabId);
   }
   pending.requestURL = url;
@@ -2216,7 +2233,7 @@ function commitTopLevelDocument({ tabId, documentId, url, timeStamp }) {
     }
   }
   const warned = tabWarningRequests.get(tabId) === navigation;
-  tabWarningRequests.delete(tabId);
+  if (warned) tabWarningRequests.delete(tabId);
   replaceTabDocument(tabId, navigation);
   void queueTabStateUpdate(tabId, () => settleCommittedDocument(tabId, navigation, warned)).catch(() => {
   });
@@ -2230,6 +2247,7 @@ function commitWarningPage(tabId) {
   void queueTabStateUpdate(tabId, async () => {
     if (takeover && tabDocuments.get(tabId) === navigation) {
       await chrome.storage.session.remove(`${WARNING_ALLOW_PREFIX}${tabId}`);
+      await storeSession({ [`${WARNING_STATE_PREFIX}${tabId}`]: warningState(navigation) });
       await writeNavigationRecord(tabId, navigation, navigation.record);
     }
     if (await isOwnerFlagged(tabId)) await setFlaggedBadge(tabId);
@@ -2294,7 +2312,7 @@ async function settleCommittedDocument(tabId, navigation, warned) {
   if (record?.matches?.length) {
     void setFlaggedBadge(tabId);
   } else {
-    void clearTabPresentation(tabId);
+    void clearFlaggedBadge(tabId);
   }
   const unpresented = state?.unpresented === true;
   if (unpresented) await updateWarningDocument(tabId, navigation.documentId, { unpresented: false });
@@ -2338,12 +2356,12 @@ async function flagDocument(tabId, navigation, change) {
 }
 async function getActiveTopLevelFrame(tabId, expectedDocumentId) {
   const frame = await chrome.webNavigation.getFrame({ tabId, frameId: 0 }).catch(() => null);
-  if (!frame || frame.documentLifecycle !== "active" || expectedDocumentId && frame.documentId !== expectedDocumentId) return null;
+  if (!frame || !isActiveDocument(frame) || expectedDocumentId && frame.documentId !== expectedDocumentId) return null;
   return frame;
 }
 async function navigationForSender(sender) {
   const tabId = sender.tab?.id;
-  if (!Number.isInteger(tabId) || sender.documentLifecycle !== "active" || !sender.documentId) return null;
+  if (!Number.isInteger(tabId) || !isActiveDocument(sender) || !sender.documentId) return null;
   const windowTabId = sender.pictureInPictureTabId;
   if (windowTabId !== void 0 && sender.frameId === 0) {
     const owner = await navigationForUnlistedDocument(tabId, sender.documentId, sender.origin);
@@ -2394,7 +2412,7 @@ async function navigationForChildDocument(tabId, documentId, origin) {
       for (const [childId, url] of chain) rememberFrameDocument(owner2, childId, url);
       return owner2;
     }
-    if (frame.documentLifecycle !== "active") return null;
+    if (!isActiveDocument(frame)) return null;
     if (!frame.parentDocumentId) {
       if (!await navigationForDocument(tabId, id)) return null;
       continue;
@@ -2445,7 +2463,7 @@ function pageFrames(tabId, navigation) {
 }
 async function activeFramesUnder(tabId, isRoot) {
   const frames = await chrome.webNavigation.getAllFrames({ tabId }).catch(() => null) ?? [];
-  const activeFrames = new Map(frames.filter((frame) => frame.documentLifecycle === "active").map((frame) => [frame.documentId, frame]));
+  const activeFrames = new Map(frames.filter(isActiveDocument).map((frame) => [frame.documentId, frame]));
   const isUnder = (frame) => {
     for (let id = frame.documentId; id; id = activeFrames.get(id)?.parentDocumentId) {
       if (isRoot(id)) return true;
@@ -2492,7 +2510,7 @@ async function storedPageURL(tabId) {
 }
 async function resolveWebDocument(tabId, navigation, origin) {
   if (!navigation.pageURL && (origin === "null" || isHTTPURL(origin))) {
-    const creatorURL = await navigation.creatorURL ?? await openerPageURL(tabId);
+    const creatorURL = origin === "null" && navigation.documentURL === "about:blank" ? await openerPageURL(tabId) : await navigation.creatorURL ?? await openerPageURL(tabId);
     navigation.pageURL = origin === "null" || urlOrigin(creatorURL) === origin ? creatorURL : `${origin}/`;
     if (navigation.pageURL) resumeWaitingDocuments(tabId, navigation, navigation.documentId);
   }
@@ -2650,12 +2668,7 @@ async function recordMatchesNow(tabId, navigation, result, context, evidence) {
   };
   await writeNavigationRecord(tabId, navigation, record);
   if (!matched) return result;
-  let warningError;
-  if (isShownNavigation(tabId, navigation)) {
-    warningError = await presentMatches(tabId, navigation, true);
-  } else {
-    await flagDocument(tabId, navigation, { unpresented: true });
-  }
+  const warningError = await presentMatches(tabId, navigation, true);
   void reportDetections({
     url: reportedPageURL(navigation, record, context),
     matches: result.matches,
@@ -2681,18 +2694,12 @@ async function presentMatches(tabId, navigation, hasNewMatches) {
   } catch (error) {
     warningError = error;
   }
+  if (!isShownNavigation(tabId, navigation)) {
+    await flagDocument(tabId, navigation, hasNewMatches ? { unpresented: true } : void 0);
+    return warningError;
+  }
   if (!hasNewMatches) return warningError;
   await setFlaggedBadge(tabId);
-  try {
-    await chrome.notifications.create(`${NOTIFICATION_PREFIX}${tabId}`, {
-      type: "basic",
-      iconUrl: chrome.runtime.getURL("icons/icon-128.png"),
-      title: "ClickNix flagged this site",
-      message: "Known threat pattern detected",
-      priority: 2
-    });
-  } catch {
-  }
   return warningError;
 }
 async function showWarning(tabId, navigation) {
@@ -2703,13 +2710,8 @@ async function showWarning(tabId, navigation) {
   if (!tab || tab.pendingUrl === WARNING_URL || tab.url === WARNING_URL && tabDocuments.get(tabId) === navigation) {
     return;
   }
-  const warningKey = `${WARNING_STATE_PREFIX}${tabId}`;
-  const warning = {
-    url: normalizeHTTPURL(navigation.pageURL),
-    matches: navigation.record?.matches ?? []
-  };
   await Promise.all([
-    storeSession({ [warningKey]: warning }),
+    storeSession({ [`${WARNING_STATE_PREFIX}${tabId}`]: warningState(navigation) }),
     flagDocument(tabId, navigation)
   ]);
   if (!isShownNavigation(tabId, navigation)) {
@@ -2719,6 +2721,12 @@ async function showWarning(tabId, navigation) {
   await chrome.tabs.update(tabId, { url: WARNING_URL }).catch(async (error) => {
     if (await chrome.tabs.get(tabId).then(() => true, () => false)) throw error;
   });
+}
+function warningState(navigation) {
+  return {
+    url: normalizeHTTPURL(navigation.pageURL),
+    matches: navigation.record?.matches ?? []
+  };
 }
 async function continueFromWarning(sender) {
   const tabId = sender.tab?.id;
@@ -2785,11 +2793,9 @@ async function setFlaggedBadge(tabId) {
     chrome.action.setBadgeBackgroundColor({ tabId, color: "#b42318" })
   ]);
 }
-async function clearTabPresentation(tabId) {
-  await Promise.allSettled([
-    chrome.action.setBadgeText({ tabId, text: "" }),
-    chrome.notifications.clear(`${NOTIFICATION_PREFIX}${tabId}`)
-  ]);
+async function clearFlaggedBadge(tabId) {
+  await chrome.action.setBadgeText({ tabId, text: "" }).catch(() => {
+  });
 }
 function errorMessage(error) {
   return error instanceof Error ? `${error.name}: ${error.message}` : String(error);

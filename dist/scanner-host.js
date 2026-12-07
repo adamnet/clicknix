@@ -53,7 +53,7 @@ function isScannerFailure(value) {
   );
 }
 
-// src/scanner-host.js
+// src/scanner-runtime.js
 var worker;
 var workerHasScanned = false;
 var nextWorkerRequestId = 1;
@@ -62,32 +62,7 @@ var scannerStatus;
 var initialization;
 var settleInitialization;
 var initializationTimer;
-var deliveredPayload;
-var payloadWaiter;
 startWorker();
-navigator.serviceWorker.addEventListener("message", (event) => {
-  const { requestId, payload } = event.data || {};
-  if (typeof requestId !== "string" || !(payload instanceof ArrayBuffer)) {
-    return;
-  }
-  if (payloadWaiter?.requestId === requestId) {
-    payloadWaiter.resolve(payload);
-    payloadWaiter = void 0;
-    return;
-  }
-  deliveredPayload = { requestId, payload };
-});
-navigator.serviceWorker.startMessages();
-chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
-  if (message?.target !== SCANNER_TARGETS.HOST) {
-    return false;
-  }
-  void handleRequest(message).then((response) => sendResponse({ ok: true, ...response })).catch((error) => sendResponse({
-    ok: false,
-    failure: failureFromError(error)
-  }));
-  return true;
-});
 function startWorker() {
   scannerStatus = { state: "initializing" };
   workerHasScanned = false;
@@ -184,9 +159,15 @@ function handleWorkerMessage(event) {
     pending.resolve(message.result);
   }
 }
-async function handleRequest(message) {
+async function handleScannerRequest(message, payload) {
+  try {
+    return { ok: true, ...await handleRequest(message, payload) };
+  } catch (error) {
+    return { ok: false, failure: failureFromError(error) };
+  }
+}
+async function handleRequest(message, payload) {
   if (message.type === SCANNER_REQUESTS.INITIALIZE) {
-    deliveredPayload = void 0;
     if (activeScan) {
       stopWorker(createScannerFailure({
         code: SCANNER_FAILURE_CODES.WORKER_UNAVAILABLE,
@@ -215,14 +196,13 @@ async function handleRequest(message) {
       message: "Unknown scanner host request"
     }));
   }
-  if (typeof message.requestId !== "string") {
+  if (!(payload instanceof ArrayBuffer)) {
     throw failureError(createScannerFailure({
       code: SCANNER_FAILURE_CODES.INVALID_REQUEST,
       stage: "host-request",
-      message: "YARA-X scanner host received a scan without a payload reference"
+      message: "YARA-X scanner host received a scan without its payload"
     }));
   }
-  const payload = await receivePayload(message.requestId);
   if (scannerStatus.state !== "ready") {
     throw failureError(createScannerFailure({
       code: SCANNER_FAILURE_CODES.WORKER_UNAVAILABLE,
@@ -259,16 +239,6 @@ function scan(payload, lengths) {
     }, [payload]);
   });
 }
-function receivePayload(requestId) {
-  const delivered = deliveredPayload;
-  deliveredPayload = void 0;
-  if (delivered?.requestId === requestId) {
-    return delivered.payload;
-  }
-  return new Promise((resolve) => {
-    payloadWaiter = { requestId, resolve };
-  });
-}
 function takeActiveScan() {
   const pending = activeScan;
   activeScan = void 0;
@@ -299,4 +269,45 @@ function failedStatus(failure) {
     error: failure.message,
     failure
   };
+}
+
+// src/scanner-host.js
+var deliveredPayload;
+var payloadWaiter;
+navigator.serviceWorker.addEventListener("message", (event) => {
+  const { requestId, payload } = event.data || {};
+  if (typeof requestId !== "string" || !(payload instanceof ArrayBuffer)) {
+    return;
+  }
+  if (payloadWaiter?.requestId === requestId) {
+    payloadWaiter.resolve(payload);
+    payloadWaiter = void 0;
+    return;
+  }
+  deliveredPayload = { requestId, payload };
+});
+navigator.serviceWorker.startMessages();
+chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+  if (message?.target !== SCANNER_TARGETS.HOST) {
+    return false;
+  }
+  void relayRequest(message).then(sendResponse);
+  return true;
+});
+async function relayRequest(message) {
+  if (message.type === SCANNER_REQUESTS.INITIALIZE) {
+    deliveredPayload = void 0;
+  }
+  const payload = message.type === SCANNER_REQUESTS.SCAN && typeof message.requestId === "string" ? await receivePayload(message.requestId) : void 0;
+  return handleScannerRequest(message, payload);
+}
+function receivePayload(requestId) {
+  const delivered = deliveredPayload;
+  deliveredPayload = void 0;
+  if (delivered?.requestId === requestId) {
+    return delivered.payload;
+  }
+  return new Promise((resolve) => {
+    payloadWaiter = { requestId, resolve };
+  });
 }

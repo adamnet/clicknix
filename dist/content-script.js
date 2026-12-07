@@ -31,6 +31,7 @@
   var SCAN_WINDOW_OVERLAP_CHARS = 64 * 1024;
   var SHADOW_ROOT_EVENT_GLOBAL = "clickNixShadowRootEvent";
   var BLOB_SCRIPT_GLOBAL = "clickNixBlobScript";
+  var TOP_LAYER_WATCH_GLOBAL = "clickNixWatchTopLayer";
 
   // src/runtime-message.js
   var pending = /* @__PURE__ */ new Set();
@@ -241,6 +242,7 @@
   var queuedLightHosts = /* @__PURE__ */ new WeakSet();
   var PARSER_PROBE_INTERVAL_MS = 16;
   var MAX_OUTSTANDING_DATA_SCRIPTS = 4;
+  var openOrClosedShadowRoot = chrome.dom ? (element) => chrome.dom.openOrClosedShadowRoot(element) : (element) => element.openOrClosedShadowRoot;
   var SEPARATOR_MAX_CHARS = 1 + SCAN_WINDOW_OVERLAP_CHARS;
   var HTML_NAMESPACE = "http://www.w3.org/1999/xhtml";
   var HTML_VOID_ELEMENTS = /* @__PURE__ */ new Set([
@@ -494,7 +496,7 @@
       return;
     }
     if (!(element instanceof HTMLElement)) return;
-    const shadowRoot = chrome.dom.openOrClosedShadowRoot(element);
+    const shadowRoot = openOrClosedShadowRoot(element);
     if (shadowRoot) observeShadowRoot(shadowRoot);
   }
   function watchParsing() {
@@ -517,7 +519,7 @@
   function probeOpenParserHosts() {
     const parsing = document.readyState === "loading";
     for (const element of openParserHosts) {
-      const shadowRoot = chrome.dom.openOrClosedShadowRoot(element);
+      const shadowRoot = openOrClosedShadowRoot(element);
       if (shadowRoot) {
         observeShadowRoot(shadowRoot);
         if (!frontier?.adoptShadowRoot(element, shadowRoot)) queueChangedNode(shadowRoot, true);
@@ -537,6 +539,7 @@
   function observeShadowRoot(shadowRoot) {
     documentObserver.observe(shadowRoot, OBSERVER_OPTIONS);
     shadowRoot.addEventListener(shadowRootEvent, handleShadowRootAttached, true);
+    globalThis[TOP_LAYER_WATCH_GLOBAL]?.(shadowRoot);
   }
   async function sendTextWindows(type, text) {
     const windows = new TextWindows();
@@ -825,7 +828,7 @@
         queueScriptElement(element, true);
       }
       if (!html || !(HTML_SHADOW_HOST_ELEMENTS.has(tag) || tag.includes("-"))) return;
-      const shadowRoot = chrome.dom.openOrClosedShadowRoot(element);
+      const shadowRoot = openOrClosedShadowRoot(element);
       if (shadowRoot) {
         if (pendingChanges.size > 0) pendingChanges.delete(shadowRoot);
         this.pending += this.pushShadowRoot(shadowRoot, inert);

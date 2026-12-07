@@ -1,4 +1,4 @@
-// vendor/yara-x/pkg/snippets/yara-x-cf82eefb9e55f8c7/inline0.js
+// vendor/yara-x/pkg/snippets/yara-x-5ad77522741986fc/inline0.js
 function hostFunction(memory, slots, length, params, results, call) {
   const paramIsI64 = Array.from(params, (type) => type === "I");
   const resultIsI64 = Array.from(results, (type) => type === "I");
@@ -88,15 +88,9 @@ var Compiler = class {
     if (ret[3]) {
       throw takeFromExternrefTable0(ret[2]);
     }
-    var v1 = getArrayJsValueFromWasm0(ret[0], ret[1]).slice();
+    var v1 = getArrayJsValueFromWasm0(ret[0], ret[1]);
     wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
     return v1;
-  }
-  constructor() {
-    const ret = wasm.compiler_new();
-    this.__wbg_ptr = ret;
-    CompilerFinalization.register(this, this.__wbg_ptr, this);
-    return this;
   }
   /**
    * @param {string} namespace
@@ -109,6 +103,12 @@ var Compiler = class {
       throw takeFromExternrefTable0(ret[0]);
     }
   }
+  constructor() {
+    const ret = wasm.compiler_new();
+    this.__wbg_ptr = ret;
+    CompilerFinalization.register(this, this.__wbg_ptr, this);
+    return this;
+  }
   /**
    * @returns {string[]}
    */
@@ -117,7 +117,7 @@ var Compiler = class {
     if (ret[3]) {
       throw takeFromExternrefTable0(ret[2]);
     }
-    var v1 = getArrayJsValueFromWasm0(ret[0], ret[1]).slice();
+    var v1 = getArrayJsValueFromWasm0(ret[0], ret[1]);
     wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
     return v1;
   }
@@ -141,6 +141,23 @@ var Rules = class _Rules {
     wasm.__wbg_rules_free(ptr, 0);
   }
   /**
+   * Restores rules from the bytes `serialize()` returned. The bytes must
+   * come from this same build and from a trusted source: YARA-X does not
+   * validate them beyond their format version. Compile warnings are not
+   * serialized, so the restored rules have none.
+   * @param {Uint8Array} bytes
+   * @returns {Rules}
+   */
+  static deserialize(bytes) {
+    const ptr0 = passArray8ToWasm0(bytes, wasm.__wbindgen_malloc);
+    const len0 = WASM_VECTOR_LEN;
+    const ret = wasm.rules_deserialize(ptr0, len0);
+    if (ret[2]) {
+      throw takeFromExternrefTable0(ret[1]);
+    }
+    return _Rules.__wrap(ret[0]);
+  }
+  /**
    * @param {Uint8Array} payload
    * @returns {any}
    */
@@ -161,11 +178,25 @@ var Rules = class _Rules {
     return Scanner.__wrap(ret);
   }
   /**
+   * Serializes the compiled rules, for `Rules.deserialize()` of this same
+   * build to restore without compiling their source again.
+   * @returns {Uint8Array}
+   */
+  serialize() {
+    const ret = wasm.rules_serialize(this.__wbg_ptr);
+    if (ret[3]) {
+      throw takeFromExternrefTable0(ret[2]);
+    }
+    var v1 = getArrayU8FromWasm0(ret[0], ret[1]).slice();
+    wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
+    return v1;
+  }
+  /**
    * @returns {string[]}
    */
   get warnings() {
     const ret = wasm.rules_warnings(this.__wbg_ptr);
-    var v1 = getArrayJsValueFromWasm0(ret[0], ret[1]).slice();
+    var v1 = getArrayJsValueFromWasm0(ret[0], ret[1]);
     wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
     return v1;
   }
@@ -240,7 +271,7 @@ if (Symbol.dispose) Scanner.prototype[Symbol.dispose] = Scanner.prototype.free;
 function __wbg_get_imports() {
   const import0 = {
     __proto__: null,
-    __wbg_Error_fdd633d4bb5dd76a: function(arg0, arg1) {
+    __wbg_Error_30c8987f7c2ed4e2: function(arg0, arg1) {
       const ret = Error(getStringFromWasm0(arg0, arg1));
       return ret;
     },
@@ -251,64 +282,64 @@ function __wbg_get_imports() {
       getDataViewMemory0().setInt32(arg0 + 4 * 1, len1, true);
       getDataViewMemory0().setInt32(arg0 + 4 * 0, ptr1, true);
     },
-    __wbg___wbindgen_bigint_get_as_i64_d9e915702856f831: function(arg0, arg1) {
+    __wbg___wbindgen_bigint_get_as_i64_a2383202b9353e4c: function(arg0, arg1) {
       const v = arg1;
       const ret = typeof v === "bigint" ? v : void 0;
       getDataViewMemory0().setBigInt64(arg0 + 8 * 1, isLikeNone(ret) ? BigInt(0) : ret, true);
       getDataViewMemory0().setInt32(arg0 + 4 * 0, !isLikeNone(ret), true);
     },
-    __wbg___wbindgen_boolean_get_edaed31a367ce1bd: function(arg0) {
+    __wbg___wbindgen_boolean_get_5b446f51afd21013: function(arg0) {
       const v = arg0;
       const ret = typeof v === "boolean" ? v : void 0;
       return isLikeNone(ret) ? 16777215 : ret ? 1 : 0;
     },
-    __wbg___wbindgen_debug_string_8a447059637473e2: function(arg0, arg1) {
+    __wbg___wbindgen_debug_string_4687d8d8c2017d52: function(arg0, arg1) {
       const ret = debugString(arg1);
       const ptr1 = passStringToWasm0(ret, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
       const len1 = WASM_VECTOR_LEN;
       getDataViewMemory0().setInt32(arg0 + 4 * 1, len1, true);
       getDataViewMemory0().setInt32(arg0 + 4 * 0, ptr1, true);
     },
-    __wbg___wbindgen_in_4990f46af709e33c: function(arg0, arg1) {
+    __wbg___wbindgen_in_92f62ee1427d9e49: function(arg0, arg1) {
       const ret = arg0 in arg1;
       return ret;
     },
-    __wbg___wbindgen_is_bigint_90b5ccfe67c78460: function(arg0) {
+    __wbg___wbindgen_is_bigint_b123553bed3bb382: function(arg0) {
       const ret = typeof arg0 === "bigint";
       return ret;
     },
-    __wbg___wbindgen_is_function_acc5528be2b923f2: function(arg0) {
+    __wbg___wbindgen_is_function_1f9d30630b8b1d3d: function(arg0) {
       const ret = typeof arg0 === "function";
       return ret;
     },
-    __wbg___wbindgen_is_object_0beba4a1980d3eea: function(arg0) {
+    __wbg___wbindgen_is_object_3c45d4f2dde4e749: function(arg0) {
       const val = arg0;
       const ret = typeof val === "object" && val !== null;
       return ret;
     },
-    __wbg___wbindgen_is_undefined_721f8decd50c87a3: function(arg0) {
+    __wbg___wbindgen_is_undefined_8865fb403f8fe9d8: function(arg0) {
       const ret = arg0 === void 0;
       return ret;
     },
-    __wbg___wbindgen_jsval_eq_4e8c38722cb8ff51: function(arg0, arg1) {
+    __wbg___wbindgen_jsval_eq_02babf21faa37971: function(arg0, arg1) {
       const ret = arg0 === arg1;
       return ret;
     },
-    __wbg___wbindgen_jsval_loose_eq_4b9aba9e5b3c4582: function(arg0, arg1) {
+    __wbg___wbindgen_jsval_loose_eq_677f21e468d6b461: function(arg0, arg1) {
       const ret = arg0 == arg1;
       return ret;
     },
-    __wbg___wbindgen_memory_9751d9a3017e7c25: function() {
+    __wbg___wbindgen_memory_caa4a6165639c8b5: function() {
       const ret = wasm.memory;
       return ret;
     },
-    __wbg___wbindgen_number_get_1cc01dd708740256: function(arg0, arg1) {
+    __wbg___wbindgen_number_get_2e0e7dee9f701a71: function(arg0, arg1) {
       const obj = arg1;
       const ret = typeof obj === "number" ? obj : void 0;
       getDataViewMemory0().setFloat64(arg0 + 8 * 1, isLikeNone(ret) ? 0 : ret, true);
       getDataViewMemory0().setInt32(arg0 + 4 * 0, !isLikeNone(ret), true);
     },
-    __wbg___wbindgen_string_get_71bb4348194e31f0: function(arg0, arg1) {
+    __wbg___wbindgen_string_get_0380ccaa2f57f0d9: function(arg0, arg1) {
       const obj = arg1;
       const ret = typeof obj === "string" ? obj : void 0;
       var ptr1 = isLikeNone(ret) ? 0 : passStringToWasm0(ret, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
@@ -316,69 +347,69 @@ function __wbg_get_imports() {
       getDataViewMemory0().setInt32(arg0 + 4 * 1, len1, true);
       getDataViewMemory0().setInt32(arg0 + 4 * 0, ptr1, true);
     },
-    __wbg___wbindgen_throw_ea4887a5f8f9a9db: function(arg0, arg1) {
+    __wbg___wbindgen_throw_41e9ee4f547fc59a: function(arg0, arg1) {
       throw new Error(getStringFromWasm0(arg0, arg1));
     },
-    __wbg__wbg_cb_unref_33c39e13d73b25f6: function(arg0) {
+    __wbg__wbg_cb_unref_dcc1a90847f04c41: function(arg0) {
       arg0._wbg_cb_unref();
     },
-    __wbg_buffer_49b4f592d8036785: function(arg0) {
+    __wbg_buffer_7afc7cca4d0cf036: function(arg0) {
       const ret = arg0.buffer;
       return ret;
     },
-    __wbg_call_5575218572ead796: function() {
+    __wbg_call_187d372bd5fdd4aa: function() {
       return handleError(function(arg0, arg1, arg2) {
         const ret = arg0.call(arg1, arg2);
         return ret;
       }, arguments);
     },
-    __wbg_call_8e98ed2f3c86c4b5: function() {
+    __wbg_call_6137034ef55c9d0f: function() {
       return handleError(function(arg0, arg1) {
         const ret = arg0.call(arg1);
         return ret;
       }, arguments);
     },
-    __wbg_done_b62d4a7d2286852a: function(arg0) {
+    __wbg_done_b41a1d26cdb37fb6: function(arg0) {
       const ret = arg0.done;
       return ret;
     },
-    __wbg_entries_c261c3fa1f281256: function(arg0) {
+    __wbg_entries_fb6397112b1de25f: function(arg0) {
       const ret = Object.entries(arg0);
       return ret;
     },
-    __wbg_exports_bf6d3d7e79dd313b: function(arg0) {
+    __wbg_exports_01489638e7199ac6: function(arg0) {
       const ret = arg0.exports;
       return ret;
     },
-    __wbg_get_197a3fe98f169e38: function(arg0, arg1) {
-      const ret = arg0[arg1 >>> 0];
-      return ret;
-    },
-    __wbg_get_9a29be2cb383ed9a: function() {
+    __wbg_get_31af05bd4842a84f: function() {
       return handleError(function(arg0, arg1) {
         const ret = Reflect.get(arg0, arg1);
         return ret;
       }, arguments);
     },
-    __wbg_get_dddb90ff5d27a080: function() {
+    __wbg_get_658f6698067d9515: function() {
       return handleError(function(arg0, arg1) {
         const ret = Reflect.get(arg0, arg1);
         return ret;
       }, arguments);
     },
-    __wbg_get_unchecked_54a4374c38e08460: function(arg0, arg1) {
+    __wbg_get_6c896e0571ddae51: function(arg0, arg1) {
       const ret = arg0[arg1 >>> 0];
       return ret;
     },
-    __wbg_hostFunction_f3e98c8d27dd9b5d: function(arg0, arg1, arg2, arg3, arg4, arg5, arg6, arg7) {
+    __wbg_get_unchecked_288889d017702237: function(arg0, arg1) {
+      const ret = arg0[arg1 >>> 0];
+      return ret;
+    },
+    __wbg_hostFunction_e9fe8e7b2dcdd558: function(arg0, arg1, arg2, arg3, arg4, arg5, arg6, arg7) {
       const ret = hostFunction(arg0, arg1 >>> 0, arg2 >>> 0, getStringFromWasm0(arg3, arg4), getStringFromWasm0(arg5, arg6), arg7);
       return ret;
     },
-    __wbg_imports_056c9652ef5c7e46: function(arg0) {
+    __wbg_imports_043cc7a694960d33: function(arg0) {
       const ret = WebAssembly.Module.imports(arg0);
       return ret;
     },
-    __wbg_instanceof_ArrayBuffer_2a7bb09fee70c2da: function(arg0) {
+    __wbg_instanceof_ArrayBuffer_a99f175873e5d9b8: function(arg0) {
       let result;
       try {
         result = arg0 instanceof ArrayBuffer;
@@ -388,7 +419,7 @@ function __wbg_get_imports() {
       const ret = result;
       return ret;
     },
-    __wbg_instanceof_Map_afa18d5840c04c15: function(arg0) {
+    __wbg_instanceof_Map_b2611749102d7ba3: function(arg0) {
       let result;
       try {
         result = arg0 instanceof Map;
@@ -398,7 +429,7 @@ function __wbg_get_imports() {
       const ret = result;
       return ret;
     },
-    __wbg_instanceof_Uint8Array_f080092dc70f5d58: function(arg0) {
+    __wbg_instanceof_Uint8Array_828cef2aaacafc31: function(arg0) {
       let result;
       try {
         result = arg0 instanceof Uint8Array;
@@ -408,152 +439,152 @@ function __wbg_get_imports() {
       const ret = result;
       return ret;
     },
-    __wbg_isArray_145a34fd0a38d37b: function(arg0) {
+    __wbg_isArray_e15a2ff68ffdbef2: function(arg0) {
       const ret = Array.isArray(arg0);
       return ret;
     },
-    __wbg_isSafeInteger_a3389a198582f5f6: function(arg0) {
+    __wbg_isSafeInteger_717808ad6a54bd9e: function(arg0) {
       const ret = Number.isSafeInteger(arg0);
       return ret;
     },
-    __wbg_iterator_cc47ba25a2be735a: function() {
+    __wbg_iterator_e3c31c892080e444: function() {
       const ret = Symbol.iterator;
       return ret;
     },
-    __wbg_length_589238bdcf171f0e: function(arg0) {
+    __wbg_length_7f3c00c40364105e: function(arg0) {
       const ret = arg0.length;
       return ret;
     },
-    __wbg_length_c6054974c0a6cdb9: function(arg0) {
+    __wbg_length_d4bdea10311bd9cf: function(arg0) {
       const ret = arg0.length;
       return ret;
     },
-    __wbg_new_2e117a478906f062: function() {
-      const ret = new Object();
+    __wbg_new_1dbf7428bba60a42: function(arg0) {
+      const ret = new Uint8Array(arg0);
       return ret;
     },
-    __wbg_new_36e147a8ced3c6e0: function() {
-      const ret = new Array();
+    __wbg_new_343a093a3c2ffb4e: function(arg0, arg1) {
+      const ret = new Error(getStringFromWasm0(arg0, arg1));
       return ret;
     },
-    __wbg_new_669dbd912b3ac42f: function() {
-      return handleError(function(arg0, arg1) {
-        const ret = new WebAssembly.Global(arg0, arg1);
-        return ret;
-      }, arguments);
-    },
-    __wbg_new_6af024326b90efb7: function() {
+    __wbg_new_3e09b06cb26fb67d: function() {
       return handleError(function(arg0) {
         const ret = new WebAssembly.Module(arg0);
         return ret;
       }, arguments);
     },
-    __wbg_new_81880fb5002cb255: function(arg0) {
-      const ret = new Uint8Array(arg0);
+    __wbg_new_617a8cdb8bb1130e: function() {
+      const ret = new Object();
       return ret;
     },
-    __wbg_new_9317ec2f3d86d4ea: function() {
-      return handleError(function(arg0) {
-        const ret = new WebAssembly.Memory(arg0);
-        return ret;
-      }, arguments);
-    },
-    __wbg_new_e66a4b7758dd2e5c: function(arg0, arg1) {
-      const ret = new Error(getStringFromWasm0(arg0, arg1));
-      return ret;
-    },
-    __wbg_new_f749bf2c00f4e889: function() {
+    __wbg_new_d8e1e47df3827d47: function() {
       return handleError(function(arg0, arg1) {
         const ret = new WebAssembly.Instance(arg0, arg1);
         return ret;
       }, arguments);
     },
-    __wbg_new_from_slice_543b875b27789a8f: function(arg0, arg1) {
+    __wbg_new_d980a233adce6e28: function() {
+      return handleError(function(arg0, arg1) {
+        const ret = new WebAssembly.Global(arg0, arg1);
+        return ret;
+      }, arguments);
+    },
+    __wbg_new_ee2291f50781bf1d: function() {
+      const ret = new Array();
+      return ret;
+    },
+    __wbg_new_f91edf78aec9c266: function() {
+      return handleError(function(arg0) {
+        const ret = new WebAssembly.Memory(arg0);
+        return ret;
+      }, arguments);
+    },
+    __wbg_new_from_slice_9a868026ffa4208a: function(arg0, arg1) {
       const ret = new Uint8Array(getArrayU8FromWasm0(arg0, arg1));
       return ret;
     },
-    __wbg_next_0c4066e251d2eff9: function() {
+    __wbg_next_33784799010f1bbe: function(arg0) {
+      const ret = arg0.next;
+      return ret;
+    },
+    __wbg_next_f4aac29c42af995c: function() {
       return handleError(function(arg0) {
         const ret = arg0.next();
         return ret;
       }, arguments);
     },
-    __wbg_next_402fa10b59ab20c3: function(arg0) {
-      const ret = arg0.next;
-      return ret;
-    },
-    __wbg_now_d2e0afbad4edbe82: function() {
+    __wbg_now_aa4ccb83129e9e55: function() {
       const ret = Date.now();
       return ret;
     },
-    __wbg_prototypesetcall_d721637c7ca66eb8: function(arg0, arg1, arg2) {
+    __wbg_prototypesetcall_bc27214492979395: function(arg0, arg1, arg2) {
       Uint8Array.prototype.set.call(getArrayU8FromWasm0(arg0, arg1), arg2);
     },
-    __wbg_set_0bf1fca872bc6d18: function(arg0, arg1, arg2) {
-      arg0.set(getArrayU8FromWasm0(arg1, arg2));
-    },
-    __wbg_set_4564f7dc44fcb0c9: function() {
+    __wbg_set_145a351398b48c65: function() {
       return handleError(function(arg0, arg1, arg2) {
         const ret = Reflect.set(arg0, arg1, arg2);
         return ret;
       }, arguments);
     },
+    __wbg_set_575d3ddb70fe831d: function(arg0, arg1, arg2) {
+      arg0.set(getArrayU8FromWasm0(arg1, arg2));
+    },
     __wbg_set_6be42768c690e380: function(arg0, arg1, arg2) {
       arg0[arg1] = arg2;
     },
-    __wbg_set_dc601f4a69da0bc2: function(arg0, arg1, arg2) {
+    __wbg_set_bea140a88be9b277: function(arg0, arg1, arg2) {
       arg0[arg1 >>> 0] = arg2;
     },
-    __wbg_set_value_2514eda76d3704a3: function(arg0, arg1) {
+    __wbg_set_value_0f1dbe7ec7ddd265: function(arg0, arg1) {
       arg0.value = arg1;
     },
-    __wbg_static_accessor_GLOBAL_THIS_2fee5048bcca5938: function() {
-      const ret = typeof globalThis === "undefined" ? null : globalThis;
-      return isLikeNone(ret) ? 0 : addToExternrefTable0(ret);
-    },
-    __wbg_static_accessor_GLOBAL_ce44e66a4935da8c: function() {
+    __wbg_static_accessor_GLOBAL_266715b9d96ba635: function() {
       const ret = typeof global === "undefined" ? null : global;
       return isLikeNone(ret) ? 0 : addToExternrefTable0(ret);
     },
-    __wbg_static_accessor_SELF_44f6e0cb5e67cdad: function() {
+    __wbg_static_accessor_GLOBAL_THIS_10fb7dc1ae063179: function() {
+      const ret = typeof globalThis === "undefined" ? null : globalThis;
+      return isLikeNone(ret) ? 0 : addToExternrefTable0(ret);
+    },
+    __wbg_static_accessor_SELF_0b583911f537483a: function() {
       const ret = typeof self === "undefined" ? null : self;
       return isLikeNone(ret) ? 0 : addToExternrefTable0(ret);
     },
-    __wbg_static_accessor_WINDOW_168f178805d978fe: function() {
+    __wbg_static_accessor_WINDOW_d7f903d1508cbdc4: function() {
       const ret = typeof window === "undefined" ? null : window;
       return isLikeNone(ret) ? 0 : addToExternrefTable0(ret);
     },
-    __wbg_toString_47c26f096dbd9c68: function() {
+    __wbg_toString_3e46331018353800: function() {
       return handleError(function(arg0, arg1) {
         const ret = arg0.toString(arg1);
         return ret;
       }, arguments);
     },
-    __wbg_value_49f783bb59765962: function(arg0) {
+    __wbg_value_935c0864e106db85: function(arg0) {
       const ret = arg0.value;
       return ret;
     },
-    __wbg_value_f9ab611b95e6a4df: function(arg0) {
+    __wbg_value_f3c585ee8f5ba40c: function(arg0) {
       const ret = arg0.value;
       return ret;
     },
-    __wbindgen_cast_0000000000000001: function(arg0, arg1) {
-      const ret = makeMutClosure(arg0, arg1, wasm_bindgen_c97e696c9a1b9dd6___convert__closures_____invoke___bool__true_);
+    __wbindgen_generic_0000000000000001: function(arg0, arg1) {
+      const ret = makeMutClosure(arg0, arg1, wasm_bindgen_ecae67da30b45e63___convert__closures_____invoke___bool__true_);
       return ret;
     },
-    __wbindgen_cast_0000000000000002: function(arg0) {
+    __wbindgen_generic_0000000000000002: function(arg0) {
       const ret = arg0;
       return ret;
     },
-    __wbindgen_cast_0000000000000003: function(arg0) {
+    __wbindgen_generic_0000000000000003: function(arg0) {
       const ret = arg0;
       return ret;
     },
-    __wbindgen_cast_0000000000000004: function(arg0, arg1) {
+    __wbindgen_generic_0000000000000004: function(arg0, arg1) {
       const ret = getStringFromWasm0(arg0, arg1);
       return ret;
     },
-    __wbindgen_cast_0000000000000005: function(arg0) {
+    __wbindgen_generic_0000000000000005: function(arg0) {
       const ret = BigInt.asUintN(64, arg0);
       return ret;
     },
@@ -572,8 +603,8 @@ function __wbg_get_imports() {
     "./yara_x_js_bg.js": import0
   };
 }
-function wasm_bindgen_c97e696c9a1b9dd6___convert__closures_____invoke___bool__true_(arg0, arg1) {
-  const ret = wasm.wasm_bindgen_c97e696c9a1b9dd6___convert__closures_____invoke___bool__true_(arg0, arg1);
+function wasm_bindgen_ecae67da30b45e63___convert__closures_____invoke___bool__true_(arg0, arg1) {
+  const ret = wasm.wasm_bindgen_ecae67da30b45e63___convert__closures_____invoke___bool__true_(arg0, arg1);
   return ret !== 0;
 }
 var CompilerFinalization = typeof FinalizationRegistry === "undefined" ? { register: () => {
@@ -607,11 +638,11 @@ function debugString(val) {
     return `"${val}"`;
   }
   if (type == "symbol") {
-    const description = val.description;
-    if (description == null) {
+    const description2 = val.description;
+    if (description2 == null) {
       return "Symbol";
     } else {
-      return `Symbol(${description})`;
+      return `Symbol(${description2})`;
     }
   }
   if (type == "function") {
@@ -799,11 +830,14 @@ function __wbg_finalize_init(instance, module) {
 }
 async function __wbg_load(module, imports) {
   if (typeof Response === "function" && module instanceof Response) {
+    if (!module.ok) {
+      throw new Error(`failed to fetch Wasm: ${module.status} ${module.statusText} fetching '${module.url}'`);
+    }
     if (typeof WebAssembly.instantiateStreaming === "function") {
       try {
         return await WebAssembly.instantiateStreaming(module, imports);
       } catch (e) {
-        const validResponse = module.ok && expectedResponseType(module.type);
+        const validResponse = expectedResponseType(module.type);
         if (validResponse && module.headers.get("Content-Type") !== "application/wasm") {
           console.warn("`WebAssembly.instantiateStreaming` failed because your server does not serve Wasm with `application/wasm` MIME type. Falling back to `WebAssembly.instantiate` which is slower. Original error:\n", e);
         } else {
@@ -896,7 +930,7 @@ var MAX_SCAN_BYTES = 2 * 1024 * 1024;
 var SCAN_WINDOW_OVERLAP_CHARS = 64 * 1024;
 
 // src/rule-bundle.js
-var RULE_BUNDLE_PROPERTIES = /* @__PURE__ */ new Set([
+var SOURCE_BUNDLE_PROPERTIES = /* @__PURE__ */ new Set([
   "schema",
   "engine",
   "rulesVersion",
@@ -905,15 +939,24 @@ var RULE_BUNDLE_PROPERTIES = /* @__PURE__ */ new Set([
   "ruleCount",
   "rules"
 ]);
-var RULE_BUNDLE_SCHEMA = "clicknix.rules.v1";
-async function validateRuleBundle(bundle, {
-  expectedSchema = RULE_BUNDLE_SCHEMA,
-  maxSourceBytes = MAX_RULE_SOURCE_BYTES
-} = {}) {
+var PACKAGED_BUNDLE_PROPERTIES = new Set([...SOURCE_BUNDLE_PROPERTIES].filter((name) => name !== "rules"));
+var PACKAGED_RULE_BUNDLE_SCHEMA = "clicknix.rules.v2";
+async function validatePackagedRuleBundle(bundle, compiled) {
+  validateDescription(bundle, PACKAGED_BUNDLE_PROPERTIES, PACKAGED_RULE_BUNDLE_SCHEMA);
+  if (compiled.byteLength === 0) {
+    throw new Error("Rule bundle has no compiled rules");
+  }
+  if (compiled.byteLength > MAX_RULE_BUNDLE_BYTES) {
+    throw new Error("Compiled rules exceed the size limit");
+  }
+  await validateDigest(bundle, compiled);
+  return description(bundle);
+}
+function validateDescription(bundle, properties, expectedSchema) {
   if (!bundle || typeof bundle !== "object" || Array.isArray(bundle)) {
     throw new Error("Rule bundle must be an object");
   }
-  const unexpectedProperty = Object.keys(bundle).find((property) => !RULE_BUNDLE_PROPERTIES.has(property));
+  const unexpectedProperty = Object.keys(bundle).find((property) => !properties.has(property));
   if (unexpectedProperty) {
     throw new Error(`Rule bundle has an unexpected property: ${unexpectedProperty}`);
   }
@@ -932,48 +975,54 @@ async function validateRuleBundle(bundle, {
   if (!Number.isInteger(bundle.ruleCount) || bundle.ruleCount < 1) {
     throw new Error("Rule bundle has an invalid rule count");
   }
-  if (typeof bundle.rules !== "string" || bundle.rules.length === 0) {
-    throw new Error("Rule bundle has no rule source");
-  }
-  const sourceBytes = new TextEncoder().encode(bundle.rules);
-  if (sourceBytes.byteLength > maxSourceBytes) {
-    throw new Error("Rule bundle exceeds the source-size limit");
-  }
   if (!/^[a-f0-9]{64}$/.test(bundle.sha256)) {
     throw new Error("Rule bundle has an invalid SHA-256 digest");
   }
-  const digest = await crypto.subtle.digest("SHA-256", sourceBytes);
-  const actualSha256 = [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
-  if (actualSha256 !== bundle.sha256) {
+}
+async function validateDigest(bundle, bytes) {
+  if (await sha256Hex(bytes) !== bundle.sha256) {
     throw new Error("Rule bundle digest mismatch");
   }
+}
+async function sha256Hex(bytes) {
+  const digest = await crypto.subtle.digest("SHA-256", bytes);
+  return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+function description(bundle) {
   return {
     schema: bundle.schema,
     engine: bundle.engine,
     rulesVersion: bundle.rulesVersion,
     generatedAt: bundle.generatedAt,
     sha256: bundle.sha256,
-    ruleCount: bundle.ruleCount,
-    rules: bundle.rules
+    ruleCount: bundle.ruleCount
   };
 }
 
 // src/rules-loader-bundled.js
 async function loadRuleBundle() {
-  const bundleUrl = new URL("rules/bundle.json", self.location.href);
-  const response = await fetch(bundleUrl, {
-    cache: "no-store"
-  });
-  if (!response.ok) {
-    throw new Error("Bundled rule bundle is unavailable");
-  }
-  const body = await readBoundedResponseText(response, {
+  const [description2, compiled] = await Promise.all([
+    fetchPackaged("rules/bundle.json"),
+    fetchPackaged("rules/compiled.bin")
+  ]);
+  const body = await readBoundedResponseText(description2, {
     maxBytes: MAX_RULE_BUNDLE_BYTES
   });
   if (body.truncated) {
     throw new Error("Bundled rule bundle exceeds the size limit");
   }
-  return validateRuleBundle(JSON.parse(body.text));
+  const rules = new Uint8Array(await compiled.arrayBuffer());
+  return {
+    bundle: await validatePackagedRuleBundle(JSON.parse(body.text), rules),
+    compiled: rules
+  };
+}
+async function fetchPackaged(path) {
+  const response = await fetch(new URL(path, self.location.href), { cache: "no-store" });
+  if (!response.ok) {
+    throw new Error(`Bundled ${path} is unavailable`);
+  }
+  return response;
 }
 
 // src/scanner-protocol.js
@@ -1135,36 +1184,19 @@ async function createRuntime() {
     throw new Error(`WASM initialization failed: ${errorDetail(error)}`);
   }
   let bundle;
+  let compiled;
   try {
-    bundle = await loadRuleBundle();
+    ({ bundle, compiled } = await loadRuleBundle());
   } catch (error) {
     throw new Error(`Rule bundle initialization failed: ${errorDetail(error)}`);
   }
-  let compiler;
+  let rules;
   try {
-    compiler = new Compiler();
+    rules = Rules.deserialize(compiled);
   } catch (error) {
-    throw new Error(`YARA-X compiler initialization failed: ${errorDetail(error)}`);
+    throw new Error(`Compiled rules initialization failed: ${errorDetail(error)}`);
   }
-  try {
-    try {
-      compiler.addSource(bundle.rules);
-    } catch (error) {
-      throw new Error(`YARA-X rule compilation threw: ${errorDetail(error)}`);
-    }
-    if (compiler.errors.length > 0) {
-      throw new Error(`YARA-X rule compilation failed: ${compiler.errors.join("; ")}`);
-    }
-    let rules;
-    try {
-      rules = compiler.build();
-    } catch (error) {
-      throw new Error(`YARA-X rule build failed: ${errorDetail(error)}`);
-    }
-    return { bundle, scanner: rules.scanner() };
-  } finally {
-    compiler.free();
-  }
+  return { bundle, scanner: rules.scanner() };
 }
 function normalizeMatch(match) {
   return {

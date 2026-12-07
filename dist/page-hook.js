@@ -68,10 +68,12 @@
   // src/page-hook.js
   var HOOK_KEY = "__clickNixPageHook";
   var SHADOW_ROOT_KEY = "__clickNixShadowRoot";
+  var PAGE_CALL_KEY = "__clickNixPageCall";
   var {
     apply,
     construct,
     defineProperty: nativeDefineProperty,
+    deleteProperty,
     getOwnPropertyDescriptor: nativeGetOwnPropertyDescriptor,
     getPrototypeOf,
     ownKeys,
@@ -84,6 +86,13 @@
     return descriptor && { __proto__: null, ...descriptor };
   }
   var getter = (prototype, name) => getOwnPropertyDescriptor(prototype, name).get;
+  var pageCall = takePageCall();
+  function takePageCall() {
+    const descriptor = getOwnPropertyDescriptor(window, PAGE_CALL_KEY);
+    if (!descriptor?.configurable) return apply;
+    deleteProperty(window, PAGE_CALL_KEY);
+    return typeof descriptor.value === "function" ? descriptor.value : apply;
+  }
   var append = (list, value) => defineProperty(list, list.length, {
     value,
     writable: true,
@@ -211,8 +220,8 @@
   var windowOpener = getOwnPropertyDescriptor(window, "opener").get;
   var windowPerformance = getOwnPropertyDescriptor(window, "performance").get;
   var performanceEntriesByType = Performance.prototype.getEntriesByType;
-  var serverTimingOf = getter(PerformanceResourceTiming.prototype, "serverTiming");
-  var serverTimingName = getter(PerformanceServerTiming.prototype, "name");
+  var serverTimingOf = getOwnPropertyDescriptor(PerformanceResourceTiming.prototype, "serverTiming")?.get;
+  var serverTimingName = serverTimingOf && getter(PerformanceServerTiming.prototype, "name");
   var NativeURL = URL;
   var urlHref = getter(URL.prototype, "href");
   var revokeObjectURL = URL.revokeObjectURL;
@@ -267,7 +276,7 @@
     const RealmPromise = realm.Promise;
     realm.fetch = {
       fetch(input) {
-        const result = apply(nativeFetch, this, arguments);
+        const result = pageCall(nativeFetch, this, arguments);
         return facadeOf()?.fetched(result, realm, RealmPromise) ?? result;
       }
     }.fetch;
@@ -349,10 +358,10 @@
     const nativeSetData = realm.DataTransfer.prototype.setData;
     realm.DataTransfer.prototype.setData = {
       setData(format, data) {
-        if (arguments.length < 2) return apply(nativeSetData, this, arguments);
+        if (arguments.length < 2) return pageCall(nativeSetData, this, arguments);
         const formatText = `${format}`;
         const text = `${data}`;
-        const result = apply(nativeSetData, this, [formatText, text]);
+        const result = pageCall(nativeSetData, this, [formatText, text]);
         if (apply(regExpExec, SET_DATA_PLAIN_TEXT_FORMAT, [formatText]) !== null) {
           report(text);
         }
@@ -362,10 +371,10 @@
     const nativeAddItem = realm.DataTransferItemList.prototype.add;
     realm.DataTransferItemList.prototype.add = {
       add(data, type) {
-        if (arguments.length < 2) return apply(nativeAddItem, this, arguments);
+        if (arguments.length < 2) return pageCall(nativeAddItem, this, arguments);
         const text = `${data}`;
         const typeText = `${type}`;
-        const result = apply(nativeAddItem, this, [text, typeText]);
+        const result = pageCall(nativeAddItem, this, [text, typeText]);
         if (apply(regExpExec, PLAIN_TEXT_FORMAT, [typeText]) !== null) {
           report(text);
         }
@@ -404,16 +413,16 @@
     };
     realm.Document.prototype.execCommand = {
       execCommand(command) {
-        if (arguments.length === 0) return apply(nativeExecCommand, this, arguments);
+        if (arguments.length === 0) return pageCall(nativeExecCommand, this, arguments);
         const args = [`${command}`];
         for (let index = 1; index < arguments.length; index += 1) append(args, arguments[index]);
         const name = apply(stringToLowerCase, args[0], []);
         if (name === "copy") {
-          const result = apply(nativeExecCommand, this, args);
+          const result = pageCall(nativeExecCommand, this, args);
           report(selectedText(this));
           return result;
         }
-        if (name !== "cut") return apply(nativeExecCommand, this, args);
+        if (name !== "cut") return pageCall(nativeExecCommand, this, args);
         const texts = [];
         const read = () => {
           const text = selectedText(this);
@@ -433,7 +442,7 @@
         activeCut = { __proto__: null, read, listen };
         listen(view);
         try {
-          return apply(nativeExecCommand, this, args);
+          return pageCall(nativeExecCommand, this, args);
         } finally {
           for (let index = 0; index < listeners.length; index += 1) {
             apply(removeListener, view, ["cut", listeners[index]]);
@@ -451,7 +460,7 @@
       eventPrototype[name] = {
         [name]() {
           activeCut?.read();
-          return apply(native, this, arguments);
+          return pageCall(native, this, arguments);
         }
       }[name];
     }
@@ -461,7 +470,7 @@
       set: getOwnPropertyDescriptor({
         set cancelBubble(value) {
           if (value) activeCut?.read();
-          apply(cancelBubble.set, this, [value]);
+          pageCall(cancelBubble.set, this, [value]);
         }
       }, "cancelBubble").set
     });
@@ -469,7 +478,7 @@
     const nativeAddEventListener = eventTarget.addEventListener;
     eventTarget.addEventListener = {
       addEventListener() {
-        const result = apply(nativeAddEventListener, this, arguments);
+        const result = pageCall(nativeAddEventListener, this, arguments);
         activeCut?.listen(this ?? realm);
         return result;
       }
@@ -482,7 +491,7 @@
     prototype.writeText = {
       writeText(data) {
         if (arguments.length === 0) {
-          return apply(nativeWriteText, this, arguments);
+          return pageCall(nativeWriteText, this, arguments);
         }
         let text;
         try {
@@ -491,7 +500,7 @@
           return apply(promiseReject, NativePromise, [error]);
         }
         report(text);
-        return apply(nativeWriteText, this, [text]);
+        return pageCall(nativeWriteText, this, [text]);
       }
     }.writeText;
     if (typeof realm.ClipboardItem !== "function") {
@@ -501,7 +510,7 @@
     prototype.write = {
       write(data) {
         if (arguments.length === 0 || data === null || typeof data !== "object" && typeof data !== "function") {
-          return apply(nativeWrite, this, arguments);
+          return pageCall(nativeWrite, this, arguments);
         }
         const items = [];
         try {
@@ -509,7 +518,7 @@
         } catch (error) {
           return apply(promiseReject, NativePromise, [error]);
         }
-        const result = apply(nativeWrite, this, [listIterable(items)]);
+        const result = pageCall(nativeWrite, this, [listIterable(items)]);
         facadeOf()?.clipboardItems(items, realm);
         return result;
       }
@@ -754,7 +763,7 @@ ${texts[index]}`;
     }
     prototype.attachShadow = {
       attachShadow(init) {
-        const root = apply(nativeAttachShadow, this, arguments);
+        const root = pageCall(nativeAttachShadow, this, arguments);
         facadeOf()?.shadowAttached(this, root);
         return root;
       }
@@ -807,7 +816,7 @@ ${texts[index]}`;
       if (typeof native !== "function") return;
       prototype[name] = {
         [name](text) {
-          if (arguments.length === 0) return apply(native, this, arguments);
+          if (arguments.length === 0) return pageCall(native, this, arguments);
           let value;
           try {
             value = `${text}`;
@@ -817,7 +826,7 @@ ${texts[index]}`;
           }
           const args = [value];
           for (let index = 1; index < arguments.length; index += 1) append(args, arguments[index]);
-          const result = apply(native, this, args);
+          const result = pageCall(native, this, args);
           added(value);
           return result;
         }
@@ -835,7 +844,7 @@ ${texts[index]}`;
         addRule(selector, style) {
           const args = [`${selector}`, `${style}`];
           for (let index = 2; index < arguments.length; index += 1) append(args, arguments[index]);
-          const result = apply(nativeAddRule, this, args);
+          const result = pageCall(nativeAddRule, this, args);
           added(`${args[0]}{${args[1]}}`);
           return result;
         }
@@ -852,7 +861,7 @@ ${texts[index]}`;
         set: getOwnPropertyDescriptor({
           set [name](value) {
             const text = `${value}`;
-            apply(descriptor.set, this, [text]);
+            pageCall(descriptor.set, this, [text]);
             added(`${name}: ${text}`);
           }
         }, name).set
@@ -871,7 +880,7 @@ ${texts[index]}`;
           const native = descriptor.value;
           prototype[name] = {
             [name]() {
-              return apply(native, unwrapStyle(this), arguments);
+              return pageCall(native, unwrapStyle(this), arguments);
             }
           }[name];
           continue;
@@ -879,10 +888,10 @@ ${texts[index]}`;
         if (!descriptor.get) continue;
         const accessors = {
           get [name]() {
-            return apply(descriptor.get, unwrapStyle(this), []);
+            return pageCall(descriptor.get, unwrapStyle(this), []);
           },
           set [name](value) {
-            apply(descriptor.set, unwrapStyle(this), [value]);
+            pageCall(descriptor.set, unwrapStyle(this), [value]);
           }
         };
         defineProperty(prototype, name, {
@@ -909,10 +918,10 @@ ${texts[index]}`;
     declaration.setProperty = {
       setProperty(property, value) {
         const target = unwrapStyle(this);
-        if (arguments.length < 2) return apply(nativeSetProperty, target, arguments);
+        if (arguments.length < 2) return pageCall(nativeSetProperty, target, arguments);
         const args = [`${property}`, value === null ? "" : `${value}`];
         for (let index = 2; index < arguments.length; index += 1) append(args, arguments[index]);
-        const result = apply(nativeSetProperty, target, args);
+        const result = pageCall(nativeSetProperty, target, args);
         declared(target, `${args[0]}: ${args[1]}`);
         return result;
       }
@@ -924,7 +933,7 @@ ${texts[index]}`;
         set cssText(value) {
           const text = `${value}`;
           const target = unwrapStyle(this);
-          apply(nativeCSSText, target, [text]);
+          pageCall(nativeCSSText, target, [text]);
           declared(target, text);
         }
       }, "cssText").set
@@ -936,20 +945,21 @@ ${texts[index]}`;
       const prototype = getPrototypeOf(target);
       return prototype !== declaration && getOwnPropertyDescriptor(prototype, key)?.set !== void 0;
     };
+    const pageDefine = (target, key, descriptor) => pageCall(nativeDefineProperty, void 0, [target, key, { __proto__: null, ...descriptor }]);
     const handler = freeze({
       __proto__: null,
       set(target, key, value, receiver) {
-        if (!cssProperty(target, key)) return reflectSet(target, key, value, receiver);
+        if (!cssProperty(target, key)) return pageCall(reflectSet, void 0, [target, key, value, receiver]);
         const text = value === null ? "" : `${value}`;
-        const result = reflectSet(target, key, text, target);
+        const result = pageCall(reflectSet, void 0, [target, key, text, target]);
         added(`${key}: ${text}`);
         return result;
       },
       defineProperty(target, key, descriptor) {
         const value = getOwnPropertyDescriptor(descriptor, "value");
-        if (!value || !cssProperty(target, key)) return defineProperty(target, key, descriptor);
+        if (!value || !cssProperty(target, key)) return pageDefine(target, key, descriptor);
         const text = value.value === null ? "" : `${value.value}`;
-        const result = defineProperty(target, key, { ...descriptor, value: text });
+        const result = pageDefine(target, key, { ...descriptor, value: text });
         added(`${key}: ${text}`);
         return result;
       }
@@ -972,7 +982,7 @@ ${texts[index]}`;
         ...descriptor,
         get: getOwnPropertyDescriptor({
           get style() {
-            return proxied(apply(nativeStyle, this, []));
+            return proxied(pageCall(nativeStyle, this, []));
           }
         }, "style").get
       });
@@ -984,7 +994,7 @@ ${texts[index]}`;
         ...styleMapDescriptor,
         get: getOwnPropertyDescriptor({
           get styleMap() {
-            const map = apply(nativeStyleMap, this, []);
+            const map = pageCall(nativeStyleMap, this, []);
             apply(weakSetAdd, ruleStyleMaps, [map]);
             return map;
           }
@@ -999,7 +1009,7 @@ ${texts[index]}`;
       if (typeof native !== "function") continue;
       styleMap[name] = {
         [name](property) {
-          if (arguments.length === 0) return apply(native, this, arguments);
+          if (arguments.length === 0) return pageCall(native, this, arguments);
           const args = [`${property}`];
           let text = `${args[0]}:`;
           for (let index2 = 1; index2 < arguments.length; index2 += 1) {
@@ -1012,7 +1022,7 @@ ${texts[index]}`;
             }
             append(args, value);
           }
-          const result = apply(native, this, args);
+          const result = pageCall(native, this, args);
           if (apply(weakSetHas, ruleStyleMaps, [this]) || inlineStyleCarriesText(text)) added(text);
           return result;
         }
@@ -1026,11 +1036,11 @@ ${texts[index]}`;
     const nativeSetAttribute = element.setAttribute;
     element.setAttribute = {
       setAttribute(name, value) {
-        if (arguments.length < 2) return apply(nativeSetAttribute, this, arguments);
+        if (arguments.length < 2) return pageCall(nativeSetAttribute, this, arguments);
         const nameText = `${name}`;
-        if (!isStyleName(nameText)) return apply(nativeSetAttribute, this, [nameText, value]);
+        if (!isStyleName(nameText)) return pageCall(nativeSetAttribute, this, [nameText, value]);
         const text = `${value}`;
-        const result = apply(nativeSetAttribute, this, [nameText, text]);
+        const result = pageCall(nativeSetAttribute, this, [nameText, text]);
         inlineStyle(text);
         return result;
       }
@@ -1038,14 +1048,14 @@ ${texts[index]}`;
     const nativeSetAttributeNS = element.setAttributeNS;
     element.setAttributeNS = {
       setAttributeNS(namespace, name, value) {
-        if (arguments.length < 3) return apply(nativeSetAttributeNS, this, arguments);
+        if (arguments.length < 3) return pageCall(nativeSetAttributeNS, this, arguments);
         const namespaceText = namespace === null || namespace === void 0 ? null : `${namespace}`;
         const nameText = `${name}`;
         if (namespaceText !== null && namespaceText !== "" || !isStyleName(nameText)) {
-          return apply(nativeSetAttributeNS, this, [namespaceText, nameText, value]);
+          return pageCall(nativeSetAttributeNS, this, [namespaceText, nameText, value]);
         }
         const text = `${value}`;
-        const result = apply(nativeSetAttributeNS, this, [namespaceText, nameText, text]);
+        const result = pageCall(nativeSetAttributeNS, this, [namespaceText, nameText, text]);
         inlineStyle(text);
         return result;
       }
@@ -1059,11 +1069,11 @@ ${texts[index]}`;
         set: getOwnPropertyDescriptor({
           set [name](value) {
             if (apply(nodeType, this, []) !== ATTRIBUTE_NODE || !isStyleName(apply(attributeName, this, []))) {
-              apply(descriptor.set, this, [value]);
+              pageCall(descriptor.set, this, [value]);
               return;
             }
             const text = nullable && (value === null || value === void 0) ? "" : `${value}`;
-            apply(descriptor.set, this, [text]);
+            pageCall(descriptor.set, this, [text]);
             inlineStyle(text);
           }
         }, name).set
@@ -1081,7 +1091,7 @@ ${texts[index]}`;
       clone() {
         const captured = apply(weakSetHas, capturedBodies, [this]);
         const body = captured ? apply(responseBody, this, []) : null;
-        const clone = apply(nativeClone, this, arguments);
+        const clone = pageCall(nativeClone, this, arguments);
         if (!captured) return clone;
         apply(weakSetAdd, capturedBodies, [clone]);
         if (body) {
@@ -1102,8 +1112,8 @@ ${texts[index]}`;
       prototype[name] = {
         [name]() {
           const facade = facadeOf();
-          if (!facade || facade.bodyCaptured(this)) return apply(native, this, arguments);
-          const text = apply(nativeText, this, []);
+          if (!facade || facade.bodyCaptured(this)) return pageCall(native, this, arguments);
+          const text = pageCall(nativeText, this, []);
           const { url, resourceType } = source(this);
           return facade.bodyRead(text, url, resourceType, json ? parse : void 0, realm, RealmPromise) ?? text;
         }
@@ -1129,7 +1139,7 @@ ${texts[index]}`;
       cancel() {
         const branches = apply(weakMapGet, pageBranches, [this]);
         const unlocked = branches !== void 0 && !apply(streamLocked, this, []);
-        const result = apply(nativeCancel, this, arguments);
+        const result = pageCall(nativeCancel, this, arguments);
         if (unlocked) branches.replace(this, []);
         return result;
       }
@@ -1137,7 +1147,7 @@ ${texts[index]}`;
     const nativeTee = stream.tee;
     stream.tee = {
       tee() {
-        const result = apply(nativeTee, this, arguments);
+        const result = pageCall(nativeTee, this, arguments);
         apply(weakMapGet, pageBranches, [this])?.replace(this, [result[0], result[1]]);
         return result;
       }
@@ -1145,7 +1155,7 @@ ${texts[index]}`;
     const nativeGetReader = stream.getReader;
     stream.getReader = {
       getReader() {
-        const reader = apply(nativeGetReader, this, arguments);
+        const reader = pageCall(nativeGetReader, this, arguments);
         if (apply(weakMapGet, pageBranches, [this])) apply(weakMapSet, branchReaders, [reader, this]);
         return reader;
       }
@@ -1157,7 +1167,7 @@ ${texts[index]}`;
       prototype.cancel = {
         cancel() {
           const stream2 = apply(weakMapGet, branchReaders, [this]);
-          const result = apply(nativeReaderCancel, this, arguments);
+          const result = pageCall(nativeReaderCancel, this, arguments);
           if (stream2) apply(weakMapGet, pageBranches, [stream2])?.replace(stream2, []);
           return result;
         }
@@ -1165,7 +1175,7 @@ ${texts[index]}`;
       const nativeReleaseLock = prototype.releaseLock;
       prototype.releaseLock = {
         releaseLock() {
-          apply(nativeReleaseLock, this, arguments);
+          pageCall(nativeReleaseLock, this, arguments);
           apply(weakMapDelete, branchReaders, [this]);
         }
       }.releaseLock;
@@ -1175,7 +1185,7 @@ ${texts[index]}`;
     const nativeCreateObjectURL = realm.URL.createObjectURL;
     realm.URL.createObjectURL = {
       createObjectURL(object) {
-        const url = apply(nativeCreateObjectURL, this, arguments);
+        const url = pageCall(nativeCreateObjectURL, this, arguments);
         facadeOf()?.objectURLCreated(object, url, realm);
         return url;
       }
@@ -1183,9 +1193,9 @@ ${texts[index]}`;
     const nativeRevokeObjectURL = realm.URL.revokeObjectURL;
     realm.URL.revokeObjectURL = {
       revokeObjectURL(url) {
-        if (arguments.length === 0) return apply(nativeRevokeObjectURL, this, arguments);
+        if (arguments.length === 0) return pageCall(nativeRevokeObjectURL, this, arguments);
         const text = `${url}`;
-        const result = apply(nativeRevokeObjectURL, this, [text]);
+        const result = pageCall(nativeRevokeObjectURL, this, [text]);
         facadeOf()?.objectURLRevoked(text, realm);
         return result;
       }
@@ -1197,7 +1207,7 @@ ${texts[index]}`;
     const nativeRegister = prototype.register;
     prototype.register = {
       register(scriptURL) {
-        if (arguments.length === 0) return apply(nativeRegister, this, arguments);
+        if (arguments.length === 0) return pageCall(nativeRegister, this, arguments);
         let url = scriptURL;
         let text;
         try {
@@ -1210,7 +1220,7 @@ ${texts[index]}`;
           }
         }
         facadeOf()?.scriptRegistered(text, apply(nodeBaseURI, apply(windowDocument, realm, []), []));
-        return apply(nativeRegister, this, [url, arguments[1]]);
+        return pageCall(nativeRegister, this, [url, arguments[1]]);
       }
     }.register;
   }
@@ -1222,7 +1232,7 @@ ${texts[index]}`;
       ...descriptor,
       get: getOwnPropertyDescriptor({
         get data() {
-          const data = apply(nativeData, this, []);
+          const data = pageCall(nativeData, this, []);
           if (typeof data === "string" && data.length > 0) facadeOf()?.messageRead(this, realm);
           return data;
         }
@@ -1280,12 +1290,12 @@ ${texts[index]}`;
     }
     prototype.createPolicy = {
       createPolicy(name, options) {
-        if (arguments.length === 0) return apply(nativeCreatePolicy, this, arguments);
+        if (arguments.length === 0) return pageCall(nativeCreatePolicy, this, arguments);
         const policyName = `${name}`;
         const members = policyMembers(options, compiled);
         const state = apply(weakMapGet, sinkPolicies, [this]);
         if (!state || policyName !== "default" || typeof members !== "object") {
-          return apply(nativeCreatePolicy, this, [policyName, members]);
+          return pageCall(nativeCreatePolicy, this, [policyName, members]);
         }
         if (state.page) throw new NativeTypeError('Policy with name "default" already exists.');
         for (let index = 0; index < POLICY_MEMBERS.length; index += 1) {
@@ -1305,7 +1315,7 @@ ${texts[index]}`;
       get: getOwnPropertyDescriptor({
         get defaultPolicy() {
           const state = apply(weakMapGet, sinkPolicies, [this]);
-          if (!state) return apply(nativeDefaultPolicy, this, []);
+          if (!state) return pageCall(nativeDefaultPolicy, this, []);
           return state.page ? state.policy : null;
         }
       }, "defaultPolicy").get
@@ -1366,6 +1376,7 @@ ${texts[index]}`;
       }
       return url !== "about:blank" && trustedTypesUnenforced(viewDocument);
     }
+    if (!serverTimingOf) return trustedTypesUnenforced(viewDocument);
     const navigation = apply(performanceEntriesByType, apply(windowPerformance, view, []), ["navigation"]);
     const timings = navigation.length > 0 ? apply(serverTimingOf, navigation[0], []) : [];
     for (let index = 0; index < timings.length; index += 1) {
@@ -1382,6 +1393,11 @@ ${texts[index]}`;
     apply(removeElement, frame, []);
     try {
       apply(probe.setTimeout, probe, [""]);
+    } catch (error) {
+      if (error instanceof probe.TypeError) return false;
+    }
+    try {
+      probe.Function("");
       return true;
     } catch {
       return false;
@@ -1473,11 +1489,11 @@ ${texts[index]}`;
       if (typeof native !== "function") return;
       target.open = {
         open(url) {
-          if (arguments.length < minArguments) return apply(native, this, arguments);
+          if (arguments.length < minArguments) return pageCall(native, this, arguments);
           const args = [];
           for (let index = 0; index < arguments.length; index += 1) append(args, arguments[index]);
           if (args.length > 0 && args[0] !== void 0) args[0] = `${args[0]}`;
-          const opened = apply(native, this, args);
+          const opened = pageCall(native, this, args);
           if (opened) facadeOf()?.popupOpened(opened, args[0] ?? "", realm);
           return opened;
         }
@@ -1501,7 +1517,7 @@ ${texts[index]}`;
       [name]() {
         let result;
         try {
-          result = apply(native, this, arguments);
+          result = pageCall(native, this, arguments);
           return result;
         } finally {
           after(this, result);
@@ -1515,13 +1531,13 @@ ${texts[index]}`;
     if (!native) return;
     const wrappers = {
       get [name]() {
-        const value = apply(native, this, []);
+        const value = pageCall(native, this, []);
         after(this, value);
         return value;
       },
       set [name](value) {
         try {
-          apply(native, this, [value]);
+          pageCall(native, this, [value]);
         } finally {
           after(this);
         }

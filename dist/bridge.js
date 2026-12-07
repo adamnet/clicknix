@@ -180,6 +180,25 @@
   // icons/logo-notice.png
   var logo_notice_default = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAJYAAAAsCAMAAACwjrHDAAAAflBMVEX+OQACAgIAAAD+JgD49/YAAAAAAADu7e3/OQD+OAD9XwOgoaH5+Pj9/f3xraZRUlL4TRv1c2pfFQKzIQH3n3+ZdWz7kHHspJDky7f8SBL9dVB/AAB2RDtwfYHxa0MAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAByJEKBAAAAIHRSTlP69l0S/C6dGJ5gBf9wpAj++gf//gj///8TWf4C//9MAEKSDCIAAAPASURBVHjazZnZltsgDIaNCNjgyTqdtQvv/5ZlkUBA4ml7YaozZw4BJ3yRfoklkytmrXNSmmWKthgj/WvrRtiUWwFAIhLZYgLoSKw7UNFMHBqFJe9DBY/JAVxTppoemnFWDsGSzkwbtuzONXVUi5FS2pKRQ7imhsqw6Suu3bFs0VWAssFV0Rp97YvlKWhuyaqUTc7K+blvPk40f5r5OqPZFFhTQin3lNdkc7DqWWWSVJGY6eQF3tSXM6h/GPFYNK10pznbaf4Ifb/m9/fvGbtahkCLaBrCBEKkTqHbCaou/5xiI/FNWqi72qJcmw/cLr7vMzSenL3jLoSKYHGG+Nn+FXRYonohmhEQ/VcJWOisq6yw3kJfbD1JeoRhaQKA2CAsLbqv3mHpDgvuYMm8IldYoe81YblZUphlocqfrrXKWK7XWoeVKXAEwD3GknOF9eq7LocGK0dRtY4HIR7pt8eiR6uRFsugsk4e65z1EvpuseWxvmEUc6nX7Qd23lKgdWrT5Mo7NT6X5cW9lV2mIGbotGB5v3osIRDsOfSJgmVqcXUqJSxi0DkZ8uQlNejdOBKjmkMblQqQa1bCOkSP3YqzAta7q8XVh4xJHhNSaJ2TFKOnUN9QsiUJAuIboeSMUhnrhFgBbCrOClinHsttYWk+L/0T5TnMV46FfTktGywhViwOomDNf4mVY6zSTCVx8TlBHixYsa+kUoclxEuopM/bWFtBrKmDqPJs+Jxi4SUsl6ZzD7GCsi4v4nEQVVcBt7HKbCw1oMVSrHa4RvJUHF5/bmA9zsSIpe9giaaQBCk1WI6vAE2B8CXiwpVVFwjC0q27tr0F0GgLGWosLRhXLqdYt9IafWuwcFG0pXAxdakGq44xoAOhxlLkQ1VKA5T1sVp8QoH4TM5aV7Gez2uSPG1tqsgAcxT7bO5MUOQ77GLJAjUWUPlS/VLtaX4Evd9iXT2sq69hHiufQNo1FwBQp7jxKuVUQ9yQsVouVJ3DmmNRaaAwVBsbXHawOJzjH9vYTL2SKXswjRBL0RBkLEWMJfiirvLVupa3gcY9HQ7rS3DW28rMe+tj6rFoe6oxlkqHlqKXYTC1qQtSMecpnEZiF2jSXOpkm+b5eDwGvV+Olc3lYDbqiGH6owY/xY45kNkrbr3YUePE7wEGHV+X5oATWvx6adRhH2+NotkAVV96jbsaqZTV3sQNv0jyZkx3PfifXbsZMwbrq0vKUVhfXOkOw9q6ACdXLvtdcf3RzwV0BScHYN35ccU6/K3Ap8SyyB3vT38DaCMZKIUjEFQAAAAASUVORK5CYII=";
 
+  // src/config.js
+  var MAX_RULE_SOURCE_BYTES = 4 * 1024 * 1024;
+  var MAX_RULE_BUNDLE_BYTES = 8 * MAX_RULE_SOURCE_BYTES;
+  var MAX_SCAN_BYTES = 2 * 1024 * 1024;
+  var MAX_CAPTURE_CHARS = 15e5;
+  var SCAN_WINDOW_OVERLAP_CHARS = 64 * 1024;
+  var shadowRootEventType = (handshakeId) => `clicknix-attach-shadow-${handshakeId}`;
+  var SHADOW_ROOT_EVENT_GLOBAL = "clickNixShadowRootEvent";
+  var BLOB_SCRIPT_GLOBAL = "clickNixBlobScript";
+  var TOP_LAYER_WATCH_GLOBAL = "clickNixWatchTopLayer";
+  var popupClipboardEventType = (handshakeId) => `clicknix-popup-clipboard-${handshakeId}`;
+  var PAGE_HOOK_READY = "clicknix-page-hook-ready";
+  var PAGE_HOOK_RESPONSE = "clicknix-response-body";
+  var PAGE_HOOK_CLIPBOARD = "clicknix-clipboard-text";
+  var PAGE_HOOK_SCRIPT_URL = "clicknix-script-url";
+  var PAGE_HOOK_ACK = "clicknix-page-hook-ack";
+  var PAGE_HOOK_STOP = "clicknix-page-hook-stop";
+  var PAGE_HOOK_BLOB_SCRIPT = "clicknix-blob-script";
+
   // src/clipboard-notice.js
   var HTML_NAMESPACE = "http://www.w3.org/1999/xhtml";
   var MESSAGES = {
@@ -220,6 +239,22 @@
   button.primary:hover { background: #fffd; }
 `;
   var notices = /* @__PURE__ */ new WeakMap();
+  var TRACKS_VISIBILITY = "trackVisibility" in IntersectionObserver.prototype;
+  var watchedTargets = /* @__PURE__ */ new WeakSet();
+  function watchTopLayer(target, view) {
+    if (TRACKS_VISIBILITY || watchedTargets.has(target)) return;
+    watchedTargets.add(target);
+    const raise = (event) => {
+      if (event.type === "toggle" && event.newState !== "open") return;
+      notices.get(view.document)?.raise(event.target);
+    };
+    target.addEventListener("toggle", raise, true);
+    target.addEventListener("fullscreenchange", raise, true);
+  }
+  watchTopLayer(window, window);
+  if (!TRACKS_VISIBILITY) {
+    globalThis[TOP_LAYER_WATCH_GLOBAL] = (shadowRoot) => watchTopLayer(shadowRoot, window);
+  }
   function showClipboardNotice(kind, view = window) {
     const message = MESSAGES[kind];
     if (!message) return;
@@ -229,6 +264,7 @@
       return;
     }
     notice?.dismiss();
+    watchTopLayer(view, view);
     notices.set(view.document, createNotice(kind, message, view));
   }
   function createNotice(kind, message, view) {
@@ -275,15 +311,19 @@
       show(false);
     };
     const observer = new MutationObserver(() => attach());
-    const occlusion = new view.IntersectionObserver((entries) => {
+    const occlusion = TRACKS_VISIBILITY && new view.IntersectionObserver((entries) => {
       if (!entries.at(-1).isVisible) show(true);
     }, { trackVisibility: true, delay: 100 });
     const state = {
       kind,
       attach,
+      // Raises the bar above a new top-layer element other than its own.
+      raise(element) {
+        if (element !== host && element !== bar) show(true);
+      },
       dismiss() {
         observer.disconnect();
-        occlusion.disconnect();
+        if (occlusion) occlusion.disconnect();
         host.remove();
         if (notices.get(document2) === state) notices.delete(document2);
       }
@@ -300,28 +340,10 @@
     dismiss.addEventListener("click", () => state.dismiss());
     observer.observe(document2, { childList: true });
     observer.observe(host, { attributes: true });
-    occlusion.observe(bar);
+    if (occlusion) occlusion.observe(bar);
     attach();
     return state;
   }
-
-  // src/config.js
-  var MAX_RULE_SOURCE_BYTES = 4 * 1024 * 1024;
-  var MAX_RULE_BUNDLE_BYTES = 8 * MAX_RULE_SOURCE_BYTES;
-  var MAX_SCAN_BYTES = 2 * 1024 * 1024;
-  var MAX_CAPTURE_CHARS = 15e5;
-  var SCAN_WINDOW_OVERLAP_CHARS = 64 * 1024;
-  var shadowRootEventType = (handshakeId) => `clicknix-attach-shadow-${handshakeId}`;
-  var SHADOW_ROOT_EVENT_GLOBAL = "clickNixShadowRootEvent";
-  var BLOB_SCRIPT_GLOBAL = "clickNixBlobScript";
-  var popupClipboardEventType = (handshakeId) => `clicknix-popup-clipboard-${handshakeId}`;
-  var PAGE_HOOK_READY = "clicknix-page-hook-ready";
-  var PAGE_HOOK_RESPONSE = "clicknix-response-body";
-  var PAGE_HOOK_CLIPBOARD = "clicknix-clipboard-text";
-  var PAGE_HOOK_SCRIPT_URL = "clicknix-script-url";
-  var PAGE_HOOK_ACK = "clicknix-page-hook-ack";
-  var PAGE_HOOK_STOP = "clicknix-page-hook-stop";
-  var PAGE_HOOK_BLOB_SCRIPT = "clicknix-blob-script";
 
   // src/runtime-message.js
   var pending = /* @__PURE__ */ new Set();
