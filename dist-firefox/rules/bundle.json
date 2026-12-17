@@ -1,8 +1,8 @@
 {
   "schema": "clicknix.rules.v2",
   "engine": "yara-x-js-wasm",
-  "rulesVersion": "a64ff92ea1e5c9f7ea0251052557786b822181d2",
-  "generatedAt": "2026-12-16T22:12:10.723Z",
-  "sha256": "aee0832ff24f5ea43f0c4e2df7218df4be6ede4f7f3330d73b15b1f0c6b0cd15",
-  "ruleCount": 334
+  "rulesVersion": "84bdf37e0a34ad7c0392d243fd573e824b10e7cb",
+  "generatedAt": "2026-12-17T21:58:15.726Z",
+  "sha256": "a2b4999ef3df4891110ac3c3ebbb48c6efae2d70b42c1174ee4db78b70dfa812",
+  "ruleCount": 336
 }
